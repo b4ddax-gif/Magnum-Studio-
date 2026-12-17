@@ -19,7 +19,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: ''
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -32,7 +31,7 @@ jobs:
           ZIP=$(find . -maxdepth 3 -type f -iname "*.zip" | head -n 1)
 
           if [ -z "$ZIP" ]; then
-            echo "ERROR: ZIP file not found!"
+            echo "ZIP file not found!"
             exit 1
           fi
 
@@ -47,7 +46,7 @@ jobs:
             -printf '%h\n' | head -n 1)
 
           if [ -z "$PROJECT" ]; then
-            echo "ERROR: package.json not found!"
+            echo "package.json not found!"
             exit 1
           fi
 
@@ -56,9 +55,14 @@ jobs:
       - name: Install Dependencies
         run: |
           cd "$PROJECT_DIR"
-          npm install
-          npm install @capacitor/core@7 @capacitor/android@7
-          npm install --save-dev @capacitor/cli@7
+
+          npm install --legacy-peer-deps
+
+          npm install --save-dev esbuild@0.28.2 --legacy-peer-deps
+
+          npm install @capacitor/core@7 @capacitor/android@7 --legacy-peer-deps
+
+          npm install --save-dev @capacitor/cli@7 --legacy-peer-deps
 
       - name: Configure Capacitor
         run: |
@@ -83,13 +87,13 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Build Android APK
+      - name: Build APK
         run: |
           cd "$PROJECT_DIR/android"
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload MAGNUM STUDIO APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MAGNUM-STUDIO-APK
