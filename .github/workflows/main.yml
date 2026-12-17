@@ -15,57 +15,83 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: ''
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
-      - name: Inspect Repository
+      - name: Extract ZIP
         run: |
-          echo "===== REPOSITORY FILES ====="
-          find . -maxdepth 4 -type f | head -200
+          ZIP=$(find . -maxdepth 3 -type f -iname "*.zip" | head -n 1)
 
-      - name: Extract Project ZIP
-        run: |
-          ZIP_FILE=$(find "$PWD" -type f -iname "*.zip" -not -path "*/.git/*" -print -quit)
-
-          if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: No ZIP file found in repository."
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: ZIP file not found!"
             exit 1
           fi
 
-          echo "ZIP FOUND: $ZIP_FILE"
-          unzip -t "$ZIP_FILE"
-          mkdir -p "$RUNNER_TEMP/magnum-project"
-          unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/magnum-project"
+          mkdir -p "$RUNNER_TEMP/magnum"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/magnum"
 
-      - name: Locate Android Project
+      - name: Locate React Project
         run: |
-          PROJECT=$(find "$PWD" "$RUNNER_TEMP/magnum-project" \
-            -type f -name gradlew \
-            -not -path "*/.git/*" \
-            -printf '%h\n' 2>/dev/null | head -n 1)
+          PROJECT=$(find "$RUNNER_TEMP/magnum" \
+            -name package.json \
+            -not -path "*/node_modules/*" \
+            -printf '%h\n' | head -n 1)
 
           if [ -z "$PROJECT" ]; then
-            echo "ERROR: gradlew not found."
-            echo "Extracted files:"
-            find "$RUNNER_TEMP/magnum-project" -maxdepth 5 -type f | head -200
+            echo "ERROR: package.json not found!"
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
-          echo "Android project: $PROJECT"
 
-      - name: Build APK
+      - name: Install Dependencies
         run: |
           cd "$PROJECT_DIR"
+          npm install
+          npm install @capacitor/core@7 @capacitor/android@7
+          npm install --save-dev @capacitor/cli@7
+
+      - name: Configure Capacitor
+        run: |
+          cd "$PROJECT_DIR"
+
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.magnumstudio.app",
+            "appName": "MAGNUM STUDIO",
+            "webDir": "dist"
+          }
+          EOF
+
+      - name: Build Web App
+        run: |
+          cd "$PROJECT_DIR"
+          npm run build
+
+      - name: Create Android Project
+        run: |
+          cd "$PROJECT_DIR"
+          npx cap add android
+          npx cap sync android
+
+      - name: Build Android APK
+        run: |
+          cd "$PROJECT_DIR/android"
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK
+      - name: Upload MAGNUM STUDIO APK
         uses: actions/upload-artifact@v4
         with:
           name: MAGNUM-STUDIO-APK
-          path: '**/build/outputs/apk/debug/*.apk'
+          path: '**/app/build/outputs/apk/debug/app-debug.apk'
           if-no-files-found: error
