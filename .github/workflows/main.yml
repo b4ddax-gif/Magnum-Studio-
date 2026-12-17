@@ -15,37 +15,49 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      - name: Inspect Repository
+        run: |
+          echo "===== REPOSITORY FILES ====="
+          find . -maxdepth 4 -type f | head -200
+
       - name: Extract Project ZIP
         run: |
-          ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
+          ZIP_FILE=$(find "$PWD" -type f -iname "*.zip" -not -path "*/.git/*" -print -quit)
 
-          if [ -n "$ZIP_FILE" ]; then
-            mkdir -p extracted
-            unzip -q "$ZIP_FILE" -d extracted
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: No ZIP file found in repository."
+            exit 1
           fi
+
+          echo "ZIP FOUND: $ZIP_FILE"
+          unzip -t "$ZIP_FILE"
+          mkdir -p "$RUNNER_TEMP/magnum-project"
+          unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/magnum-project"
 
       - name: Locate Android Project
         run: |
-          if [ -f "gradlew" ]; then
-            PROJECT="$PWD"
-          else
-            PROJECT=$(find "$PWD/extracted" -type f -name gradlew -printf '%h\n' 2>/dev/null | head -n 1)
-          fi
+          PROJECT=$(find "$PWD" "$RUNNER_TEMP/magnum-project" \
+            -type f -name gradlew \
+            -not -path "*/.git/*" \
+            -printf '%h\n' 2>/dev/null | head -n 1)
 
-          if [ -z "$PROJECT" ] || [ ! -f "$PROJECT/gradlew" ]; then
-            echo "Android Gradle project not found!"
+          if [ -z "$PROJECT" ]; then
+            echo "ERROR: gradlew not found."
+            echo "Extracted files:"
+            find "$RUNNER_TEMP/magnum-project" -maxdepth 5 -type f | head -200
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
+          echo "Android project: $PROJECT"
 
-      - name: Build MAGNUM STUDIO APK
+      - name: Build APK
         run: |
           cd "$PROJECT_DIR"
           chmod +x gradlew
