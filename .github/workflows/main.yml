@@ -1,4 +1,80 @@
 
+name: MAGNUM STUDIO APK Builder
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Extract ZIP
+        run: |
+          ZIP=$(find . -maxdepth 3 -type f -iname "*.zip" | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "ZIP not found"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/magnum"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/magnum"
+
+      - name: Locate Project
+        run: |
+          PROJECT=$(find "$RUNNER_TEMP/magnum" -name package.json -not -path "*/node_modules/*" -printf '%h\n' | head -n 1)
+          if [ -z "$PROJECT" ]; then
+            echo "Project not found"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
+
+      - name: Install Dependencies
+        run: |
+          cd "$PROJECT_DIR"
+          npm install --legacy-peer-deps
+          npm install --save-dev esbuild@0.28.2 --legacy-peer-deps
+          npm install @capacitor/core@7 @capacitor/android@7 --legacy-peer-deps
+          npm install --save-dev @capacitor/cli@7 --legacy-peer-deps
+
+      - name: Configure Capacitor
+        run: |
+          cd "$PROJECT_DIR"
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.magnumstudio.app",
+            "appName": "MAGNUM STUDIO",
+            "webDir": "dist"
+          }
+          EOF
+
+      - name: Build Web
+        run: |
+          cd "$PROJECT_DIR"
+          npm run build
+
+      - name: Create Android
+        run: |
+          cd "$PROJECT_DIR"
+          npx cap add android
+          npx cap sync android
+
       - name: Build APK
         run: |
           cd "$PROJECT_DIR/android"
@@ -15,4 +91,3 @@
           name: MAGNUM-STUDIO-APK
           path: MAGNUM-STUDIO.apk
           if-no-files-found: error
-          
